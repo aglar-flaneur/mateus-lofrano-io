@@ -2,7 +2,7 @@
 (function () {
   const root = document.body.dataset.root || '';
   const page = document.body.dataset.page || '';
-  const nav = [['index.html', 'Curriculum', 'cv'], ['projects.html', 'Projects', 'projects'], ['repositories.html', 'Repositories', 'repos']]
+  const nav = [['index.html', 'Curriculum', 'cv'], ['projects.html', 'Projects', 'projects'], ['articles.html', 'Articles', 'articles'],['repositories.html', 'Repositories', 'repos']]
     .map(([href, label, key]) => `<a href="${root}${href}"${key === page ? ' class="active"' : ''}>${label}</a>`).join('');
   const icon = (d) => `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="${d}"/></svg>`;
   const I = {

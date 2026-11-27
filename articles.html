@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Articles and research reports by Mateus Lofrano: contagion risk on graphs, prediction-market integrity.">
+<title>Articles | Mateus Lofrano</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-root="" data-page="articles">
+<main>
+<h1>Articles</h1>
+<p class="lead">Research reports and long-form writing.</p>
+
+<div class="card featured">
+  <h3><a href="https://gagnovgross.github.io/report.html" target="_blank" rel="noopener">Graph Theory &amp; Combinatorial Mathematics for Contagion Risk Propagation</a></h3>
+  <div class="meta">Research report · Moscow Institute of Physics and Technology (MIPT) · 2026 · Advisor: Prof. Gyula O. H. Katona</div>
+  <p>Financial balance-sheet networks and physical pipeline networks both "propagate failure", but they obey different mathematics. The report builds from Eisenberg–Noe lattice clearing and DebtRank, through the directed Chung Laplacian, to the Lovász Local Lemma and Janson bounds, and argues that conservation-law networks (totally unimodular incidence matrices) should not be analysed with balance-sheet contagion models.</p>
+  <p>Three claims are pre-registered against literature baselines, each with an explicit kill condition — and reported honestly:</p>
+  <ul>
+    <li><b>C1 · LLL early-warning on 16 G-SIBs (CDS + equity):</b> ROC-AUC 0.858 vs 0.896 for 60-day rolling volatility, so it does not beat the baseline; kept as a diagnostic, since it flagged Lehman 2008 45 trading days early.</li>
+    <li><b>C2 · Symmetric vs directed spectral approximation:</b> the symmetric Fiedler approximation is adequate on average (1.48% error under high asymmetry); the directed method is kept for acute liquidity hoarding.</li>
+    <li><b>C3 · Sensor placement on the BATADAL C-Town water network:</b> interdependence-aware placement beats physical coverage only for scarce budgets (B ≤ 10); the universal claim is rejected.</li>
+  </ul>
+  <p>It also includes interbank and pipeline network simulators, a custom contagion engine, GNN surrogates, an evidence register and a reproducible Python implementation. The <a href="projects/amraas.html">AMRaaS contagion module</a> is the applied counterpart.</p>
+  <div class="tags"><span>Eisenberg–Noe</span><span>DebtRank</span><span>Spectral graph theory</span><span>Lovász Local Lemma</span><span>Systemic risk</span><span>Critical infrastructure</span></div>
+  <p><a href="https://gagnovgross.github.io/report.html" target="_blank" rel="noopener">Read the full report →</a></p>
+</div>
+
+<div class="card featured">
+  <h3><a href="https://sphere-lab.com/#blog" target="_blank" rel="noopener">Microstructure Failures and Institutional Vulnerabilities: An Empirical Analysis of Prediction Market Integrity</a></h3>
+  <div class="meta">Sphere Labs Research Group · July 2026</div>
+  <p>An analysis of transaction flows on decentralized prediction markets around the 2026 World Cup. Directed-graph analysis of wallet-to-wallet flows is used to surface patterns consistent with wash trading and coordinated wallet clusters. The paper argues that market makers and institutional desks entering these venues lack mature risk controls, and recommends real-time matching-queue verification and multi-wallet counterparty analysis.</p>
+  <div class="tags"><span>Market microstructure</span><span>Graph analytics</span><span>Prediction markets</span><span>Market integrity</span></div>
+  <p><a href="https://sphere-lab.com/#blog" target="_blank" rel="noopener">Read on the Sphere Labs blog →</a></p>
+</div>
+</main>
+<script src="layout.js"></script>
+</body>
+</html>
