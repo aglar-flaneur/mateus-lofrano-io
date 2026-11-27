@@ -7,14 +7,10 @@
 <title>Projects | Mateus Lofrano</title>
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
-<header class="site-header"><div class="wrap">
-  <a class="site-title" href="index.html">Mateus Lofrano's Log Book</a>
-  <nav class="site-nav"><a href="index.html">Curriculum</a><a class="active" href="projects.html">Projects</a></nav>
-</div></header>
-
-<main class="wrap">
+<body data-root="" data-page="projects">
+<main>
 <h1>Projects</h1>
+<p class="lead">Selected work deploying ML into production — industrial IoT, vehicle telemetry and financial systemic risk.</p>
 <p class="meta">Client names are omitted where an NDA applies; figures from confidential engagements are aggregated or anonymized.</p>
 
 <h2>Featured</h2>
@@ -23,13 +19,14 @@
   <h3><a href="projects/predictive-maintenance.html">Holistic Predictive Maintenance Engine</a></h3>
   <div class="meta">Global tech manufacturer (FAANG supply chain) · CESAR · 2025–2026 · AWS MSK/Flink, SageMaker, XGBoost</div>
   <p>Line-wide multiclass engine that catches cascading failures across sequential CNC stations ~72 h before a jam. Signal processing on FOCAS telemetry, cross-station feature interactions, asymmetric cost thresholding, sub-second streaming latency. Precision up from 55% (single-station anomaly) to 95%.</p>
-  <a href="projects/predictive-maintenance.html"><img src="assets/pm/planning_vs_doing.jpg" alt="Holistic vs single-sensor detection lead time" style="width:100%;border:1px solid var(--line);border-radius:4px"></a>
+  <a href="projects/predictive-maintenance.html"><img src="assets/pm/planning_vs_doing.jpg" alt="Holistic vs single-sensor detection lead time" class="thumb"></a>
 </div>
 
 <div class="card featured">
   <h3><a href="projects/volkswagen.html">Rollover Risk &amp; Driver Behavior Score — Volkswagen Truck &amp; Bus</a></h3>
   <div class="meta">RIO division · CESAR · 2024–2025 · IoT telemetry, Spark on AWS, edge inference</div>
   <p>Rollover prediction from CAN-bus telemetry proxies for inclination and lateral dynamics (92% accuracy), real-time alerts to drivers and fleet managers, and a usage-normalized Behavior Score with a dynamic bonus/penalty framework.</p>
+  <a href="projects/volkswagen.html"><img src="risk-dashboard.png" alt="Risk-adjusted fleet dashboard" class="thumb"></a>
 </div>
 
 <div class="card featured">
@@ -68,7 +65,7 @@
   <p>Computer-vision defect detection combined with unsupervised process-anomaly detection, integrated into the production line: 40% fewer quality issues and 25% faster inspection.</p>
 </div>
 </main>
+<script src="layout.js"></script>
 
-<footer class="site-footer"><div class="wrap">© 2026 Mateus H. N. Lofrano</div></footer>
 </body>
 </html>
