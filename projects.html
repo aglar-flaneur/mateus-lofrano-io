@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Projects by Mateus Lofrano: predictive maintenance, vehicle telemetry, systemic risk.">
+<title>Projects | Mateus Lofrano</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-header"><div class="wrap">
+  <a class="site-title" href="index.html">Mateus Lofrano's Log Book</a>
+  <nav class="site-nav"><a href="index.html">Curriculum</a><a class="active" href="projects.html">Projects</a></nav>
+</div></header>
+
+<main class="wrap">
+<h1>Projects</h1>
+<p class="meta">Client names are omitted where an NDA applies; figures from confidential engagements are aggregated or anonymized.</p>
+
+<h2>Featured</h2>
+
+<div class="card featured">
+  <h3><a href="projects/predictive-maintenance.html">Holistic Predictive Maintenance Engine</a></h3>
+  <div class="meta">Global tech manufacturer (FAANG supply chain) · CESAR · 2025–2026 · AWS MSK/Flink, SageMaker, XGBoost</div>
+  <p>Line-wide multiclass engine that catches cascading failures across sequential CNC stations ~72 h before a jam. Signal processing on FOCAS telemetry, cross-station feature interactions, asymmetric cost thresholding, sub-second streaming latency. Precision up from 55% (single-station anomaly) to 95%.</p>
+  <a href="projects/predictive-maintenance.html"><img src="assets/pm/planning_vs_doing.jpg" alt="Holistic vs single-sensor detection lead time" style="width:100%;border:1px solid var(--line);border-radius:4px"></a>
+</div>
+
+<div class="card featured">
+  <h3><a href="projects/volkswagen.html">Rollover Risk &amp; Driver Behavior Score — Volkswagen Truck &amp; Bus</a></h3>
+  <div class="meta">RIO division · CESAR · 2024–2025 · IoT telemetry, Spark on AWS, edge inference</div>
+  <p>Rollover prediction from CAN-bus telemetry proxies for inclination and lateral dynamics (92% accuracy), real-time alerts to drivers and fleet managers, and a usage-normalized Behavior Score with a dynamic bonus/penalty framework.</p>
+</div>
+
+<div class="card featured">
+  <h3><a href="projects/amraas.html">AMRaaS — Early-Warning System &amp; Systemic Contagion for the Fund Market</a></h3>
+  <div class="meta">ANBIMA · EloGroup · 2026 · LightGBM, Optuna, Databricks, MLflow, network models</div>
+  <p>Multi-label risk models for 32k+ funds under CVM Resolution 175 (8 risk events, cost-sensitive losses, leakage-free WoE/IV), plus a network contagion module that measures how a risk in one fund propagates through manager, administrator and economic-group links.</p>
+</div>
+
+<h2>Other projects</h2>
+
+<div class="card">
+  <h3>ANBIMA Data Steward — Fraud and Outlier Detection</h3>
+  <p>Proprietary data-quality auditing system on the ANBIMA DATA platform using ECOD (Empirical Cumulative Outlier Detection) and multivariate anomaly detection. Produces a Data Quality Bulletin that prevents errors in official reports and disclosures.</p>
+  <figure><img src="outdetection.png" alt="Outlier detection system"></figure>
+</div>
+
+<div class="card">
+  <h3>Delinquency Reduction for Banricoop</h3>
+  <p>15% reduction in delinquency by merging portfolio data with external macro sources (e.g. SELIC), finding high-risk "offender groups" by correlation analysis, and forecasting over30/over60 MOB indicators with ARIMA + LSTM ensembles under temporal cross-validation.</p>
+  <figure><img src="basample.png" alt="Delinquency reduction chart"></figure>
+</div>
+
+<div class="card">
+  <h3>AI-Driven Predictive Maintenance Optimization</h3>
+  <p>LSTM and Hidden Markov Models over sensor history, logs and maintenance records to forecast component degradation; hierarchical alerting by equipment criticality. 30% less unplanned downtime.</p>
+  <figure><img src="predictive_maintenance_chart.png" alt="Predictive maintenance chart"></figure>
+</div>
+
+<div class="card">
+  <h3>Credit Score Models for Financial Institutions</h3>
+  <p>Credit scoring for Letsbank, StudioBank, MBank and Origo Energy using relative-risk methods with regional socioeconomic data — 28% KS2 improvement per state — with drift monitoring and automatic recalibration.</p>
+</div>
+
+<div class="card">
+  <h3>ML-Based Quality Control for Industrial Manufacturing</h3>
+  <p>Computer-vision defect detection combined with unsupervised process-anomaly detection, integrated into the production line: 40% fewer quality issues and 25% faster inspection.</p>
+</div>
+</main>
+
+<footer class="site-footer"><div class="wrap">© 2026 Mateus H. N. Lofrano</div></footer>
+</body>
+</html>

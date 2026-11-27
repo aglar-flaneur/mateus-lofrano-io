@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Rollover risk prediction and driver Behavior Score from IoT telemetry for Volkswagen Truck & Bus (RIO).">
+<title>Volkswagen Rollover &amp; Behavior Score | Mateus Lofrano</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="site-header"><div class="wrap">
+  <a class="site-title" href="../index.html">Mateus Lofrano's Log Book</a>
+  <nav class="site-nav"><a href="../index.html">Curriculum</a><a class="active" href="../projects.html">Projects</a></nav>
+</div></header>
+
+<main class="wrap">
+<h1>Rollover Risk &amp; Driver Behavior Score</h1>
+<div class="meta">Volkswagen Truck &amp; Bus — RIO division · CESAR, 2024–2025 · Tech Lead</div>
+
+<div class="kpis">
+  <div><b>92%</b><span>rollover-risk model accuracy</span></div>
+  <div><b>6.5M+</b><span>telemetry records in the Spark ETL</span></div>
+  <div><b>10</b><span>infraction types scored per trip</span></div>
+  <div><b>0–1000</b><span>usage-normalized Behavior Score</span></div>
+</div>
+
+<h2>The problem</h2>
+<p>Heavy trucks and buses roll over when speed, load transfer and driver input combine badly — a curve taken too fast, hard braking mid-turn, a late downshift. RIO already streamed CAN-bus telemetry from the fleet, but there was no inclination sensor on most vehicles and no fair way to compare drivers who run very different routes. We built two connected products on that telemetry: a <b>real-time rollover-risk model</b> and a <b>Behavior Score</b> that rewards safe driving and penalizes risky patterns.</p>
+
+<h2>1 · Telemetry ingestion and cleaning</h2>
+<p>Trip and infraction telemetry is read from S3 (position and state streams per asset) and processed with Spark on AWS. Each record carries the vehicle's operational state at that instant:</p>
+<table>
+  <tr><th>Signal</th><th>What it captures</th></tr>
+  <tr><td><code>max_speed</code>, <code>average_speed</code></td><td>speed regime per trip — the main driver of lateral load in curves</td></tr>
+  <tr><td><code>brake</code>, <code>clutch</code>, <code>shift</code></td><td>braking events, clutch use and gear changes (abrupt sequences mid-maneuver)</td></tr>
+  <tr><td><code>ref_ticks</code>, <code>from/to_ticks</code></td><td>high-resolution timing of the telemetry window (event density)</td></tr>
+  <tr><td><code>power_up_cycle</code>, <code>engine_hours</code></td><td>ignition cycles and cumulative operation — fatigue and duty-cycle exposure</td></tr>
+  <tr><td><code>fuel</code>, <code>average_fuel</code>, <code>ad_blue_volume</code></td><td>consumption and AdBlue level — load and efficiency context</td></tr>
+  <tr><td><code>total_distance</code>, <code>trip_ord</code></td><td>odometer and position of the trip in the driver's day</td></tr>
+  <tr><td><code>infraction_type</code></td><td>OEM-detected events: kickdown, harsh braking, speeding (dry and rain), idling, idling with A/C, coasting, clutch abuse, harsh acceleration, over-RPM</td></tr>
+</table>
+<p>Data-quality fixes mattered: the raw odometer contained parser artefacts and resets, so distance was re-derived and validated before any feature was computed.</p>
+
+<h2>2 · Rollover-risk model</h2>
+<p>Without a physical tilt sensor, <b>inclination is proxied from telemetry</b>: speed profile, braking and gear-change sequences inside a short window, and harsh-maneuver infractions. A neural network trained on this telemetry flags windows where the vehicle exceeds safe dynamic thresholds, reaching <b>92% accuracy</b>. Features in practice:</p>
+<ul>
+  <li><b>Speed × maneuver</b> — high <code>max_speed</code> combined with braking or shifting in the same window (entering a curve too fast).</li>
+  <li><b>Harsh-input density</b> — kickdown, harsh acceleration and harsh braking per km and per engine hour.</li>
+  <li><b>Weather context</b> — speeding under rain (<code>IT_SPEED_RAIN</code>) weighted above dry speeding.</li>
+  <li><b>Fatigue exposure</b> — cumulative engine hours, ignition cycles and the trip's order in the shift.</li>
+  <li><b>Attentiveness pairs</b> — inconsistencies such as accelerator pedal without matching tacho speed (possible micro-sleep), high RPM at very low fuel (ignored dashboard), high consumption at low speed (secondary task in traffic).</li>
+</ul>
+<p>Inference runs at the <b>edge</b>, on vehicle hardware. Whenever a vehicle crosses the safe threshold, an alert goes both to the <b>fleet manager's web application</b> and to the <b>driver through in-vehicle messaging</b>. A federated-learning loop improves the model across the fleet without centralizing raw driver data.</p>
+<pre class="mermaid">
+flowchart TD
+  CAN[CAN-bus telemetry] --> EDGE[On-vehicle inference&lt;br/&gt;rollover proxy model]
+  EDGE -->|threshold exceeded| DRV[Driver in-cab message]
+  EDGE -->|threshold exceeded| WEB[Fleet manager web app]
+  CAN --> S3[(S3)] --> SPARK[Spark ETL on AWS] --> SCORE[Behavior Score engine]
+  SCORE --> WEB
+  EDGE -. federated updates .-> FL[Global model] -.-> EDGE
+</pre>
+
+<div class="grid2">
+  <div><h3>Infraction mix in the fleet</h3><div class="chart"><canvas id="infr"></canvas></div></div>
+  <div><h3>Feature importance (random forest)</h3><div class="chart"><canvas id="imp"></canvas></div></div>
+</div>
+<p class="meta">Left: count of each infraction type in a scored sample. Right: importance aggregated over the mean/max/min/std of each signal and over all distance bands.</p>
+
+<h2>3 · Behavior Score</h2>
+<p>Drivers start at 100 points per policy window. Clean trips earn bonus; infractions apply a penalty; the window resets dynamically. Each event is tagged by vertical — <i>predictive</i> (kickdown, clutch), <i>safe</i> (braking, speed) or <i>ESG</i> (idling, idling with A/C) — so fleet managers see why a score moved, and the change in score is redistributed over the feature importances for per-driver explainability.</p>
+<p>To compare drivers fairly across very different usage, the score change is normalized by exposure and rescaled to 0–1000:</p>
+<p><span class="formula">S<sub>norm</sub> = (S<sub>final</sub> − S<sub>initial</sub>) / (a·Trips + b·Km + c·EngineHours)</span>, with a = 1, b = 0.01, c = 0.1 so each term has the same order of magnitude.</p>
+<figure><img src="../behavior.png" alt="Behavior score chart"></figure>
+
+<h2>4 · Dynamic bonus and penalty framework</h2>
+<p>Bonus eligibility shrinks with engine hours so that long shifts cannot accumulate rewards:</p>
+<p><span class="formula">T(H) = R<sub>max</sub> / (1 + γ·H)</span></p>
+<p>and penalties compound distance and duration exposure multiplicatively:</p>
+<p><span class="formula">Penalty = 20 × [1 + α·(odometer / R<sub>max</sub>)] × [1 + β·h<sub>ratio</sub>]</span></p>
+<div class="grid2">
+  <div><h3>Bonus threshold by road type</h3><div class="chart"><canvas id="th"></canvas></div></div>
+  <div><h3>Penalty vs distance</h3><div class="chart"><canvas id="pen"></canvas></div></div>
+</div>
+<p class="meta">Urban: R<sub>max</sub> 200 km, γ 0.02/h · Paved highway: 300 km, 0.01/h · Dirt road: 250 km, 0.015/h. Penalty with α = β = 0.5, R<sub>max</sub> = 500 km.</p>
+<p>Because the output is a quantified, auditable risk score, it can be tokenized (ERC-20) and redeemed for fuel credits — the subject of a short paper I wrote on the framework. In pilots the framework was associated with 22% fewer accidents, 34% fewer fatigue incidents, 15% less idling and 18% better fuel efficiency.</p>
+<figure><img src="../risk-dashboard.png" alt="Risk-adjusted fleet dashboard"></figure>
+
+<h2>Stack</h2>
+<div class="tags"><span>Python</span><span>PySpark</span><span>AWS S3</span><span>Neural networks</span><span>Random forest</span><span>Clustering</span><span>Edge inference</span><span>Federated learning</span><span>IoT / CAN telemetry</span></div>
+<p><a href="../projects.html">← All projects</a></p>
+</main>
+
+<footer class="site-footer"><div class="wrap">© 2026 Mateus H. N. Lofrano</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+const css = getComputedStyle(document.documentElement);
+Chart.defaults.color = css.getPropertyValue('--muted').trim();
+Chart.defaults.borderColor = css.getPropertyValue('--line').trim();
+Chart.defaults.maintainAspectRatio = false;
+Chart.defaults.animation = false;
+const C = ['#2a7ae2', '#e8833a', '#2e9e6b'];
+const bar = (id, labels, data, color) => new Chart(document.getElementById(id), {
+  type: 'bar', data: { labels, datasets: [{ data, backgroundColor: color }] },
+  options: { indexAxis: 'y', plugins: { legend: { display: false } } } });
+bar('infr', ['Kickdown','Harsh braking','Speeding (rain)','Speeding','Idling','Clutch','Coasting','Harsh accel.','Over-RPM','Idling + A/C'],
+  [3963,3660,2248,1130,917,692,600,432,270,105], C[0]);
+bar('imp', ['ref_ticks','max_speed','power_up_cycle','average_speed','average_fuel','total_distance','fuel','engine_hours','brake','shift','clutch','trip_ord','ad_blue_volume'],
+  [.143,.107,.091,.081,.075,.070,.070,.067,.067,.066,.059,.055,.039], C[1]);
+const H = Array.from({length: 21}, (_, i) => i);
+new Chart(document.getElementById('th'), { type: 'line',
+  data: { labels: H, datasets: [['Urban',200,.02],['Paved',300,.01],['Dirt',250,.015]].map(([l,r,g],i) =>
+    ({ label: l, data: H.map(h => r/(1+g*h)), borderColor: C[i], pointRadius: 0 })) },
+  options: { scales: { x: { title: { display: true, text: 'engine hours H' } }, y: { title: { display: true, text: 'T(H) km' } } } } });
+const km = Array.from({length: 11}, (_, i) => i*50);
+new Chart(document.getElementById('pen'), { type: 'line',
+  data: { labels: km, datasets: [0.2,0.5,0.8].map((h,i) =>
+    ({ label: 'h_ratio ' + h, data: km.map(o => 20*(1+.5*o/500)*(1+.5*h)), borderColor: C[i], pointRadius: 0 })) },
+  options: { scales: { x: { title: { display: true, text: 'odometer km' } }, y: { title: { display: true, text: 'penalty points' } } } } });
+</script>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({ startOnLoad: true, theme: "neutral" });
+</script>
+</body>
+</html>

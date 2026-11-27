@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="AMRaaS: early-warning risk models for 32k+ Brazilian funds under CVM 175 and a network contagion module.">
+<title>AMRaaS Systemic Risk | Mateus Lofrano</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="site-header"><div class="wrap">
+  <a class="site-title" href="../index.html">Mateus Lofrano's Log Book</a>
+  <nav class="site-nav"><a href="../index.html">Curriculum</a><a class="active" href="../projects.html">Projects</a></nav>
+</div></header>
+
+<main class="wrap">
+<h1>AMRaaS — Early-Warning System &amp; Systemic Contagion</h1>
+<div class="meta">ANBIMA Market Risk-as-a-Service · EloGroup, 2026 · Lead Technical Data Scientist</div>
+<blockquote>Results below are aggregated. No fund, manager or administrator is identified.</blockquote>
+
+<div class="kpis">
+  <div><b>32k+</b><span>funds monitored under CVM Resolution 175</span></div>
+  <div><b>8</b><span>risk events predicted per fund, monthly</span></div>
+  <div><b>72</b><span>Optuna studies (8 risks × 3 losses × 3 metrics)</span></div>
+  <div><b>+0.16</b><span>KS2 gain on fund closure vs the previous method</span></div>
+</div>
+
+<h2>Overview</h2>
+<p>AMRaaS is a "black-swan radar" for the Brazilian fund industry. It has two legs: <b>(1) per-fund supervised models</b> that estimate, every month, the probability of eight risk events for each fund; and <b>(2) a contagion module</b> that asks how a risk signal in one fund propagates to others through shared managers, administrators and economic groups. Everything runs on Databricks with MLflow tracking, a CLI and CI on GitLab.</p>
+<pre class="mermaid">
+flowchart TD
+  RAW[CVM 175 filings&lt;br/&gt;monthly returns, flows, compliance alerts] --> FE[Temporal features&lt;br/&gt;3 levels: fund / manager / admin]
+  FE --> WOE[In-fold WoE / IV filter]
+  WOE --> OPT[Optuna + cost-sensitive LightGBM&lt;br/&gt;8 risk targets]
+  OPT --> CAL[Calibration + risk bands]
+  CAL --> P[Monthly risk probabilities]
+  P --> CG[Contagion network&lt;br/&gt;fund - manager - admin - group]
+  CG --> HUB[Risk Hub app&lt;br/&gt;scores, bands, contagion graph]
+  P --> HUB
+</pre>
+
+<h2>Part 1 · CVM 175 multi-label risk models</h2>
+<h3>Targets</h3>
+<table>
+  <tr><th>Risk</th><th>Fires when, within the forward window…</th></tr>
+  <tr><td>Active non-compliance</td><td>a compliance alert confirms active breach of the fund's mandate</td></tr>
+  <tr><td>Passive non-compliance</td><td>breach caused by market movement rather than manager action</td></tr>
+  <tr><td>Redemption ≥ 20% / ≥ 50%</td><td>monthly redemptions exceed 20% / 50% of net assets</td></tr>
+  <tr><td>Volatility ≥ 5% / ≥ 10%</td><td>standard deviation of monthly returns exceeds the threshold</td></tr>
+  <tr><td>Wind-down</td><td>the fund becomes inactive</td></tr>
+  <tr><td>Closure</td><td>the fund is closed or liquidated</td></tr>
+</table>
+
+<h3>Design invariants</h3>
+<ul>
+  <li><b>No resampling.</b> No SMOTE or under-sampling: the empirical prevalence is preserved, and imbalance is handled by the loss.</li>
+  <li><b>Zero leakage in feature selection.</b> Weight of Evidence and Information Value are computed inside each training fold; features with IV &lt; 0.02 are dropped before fitting.</li>
+  <li><b>Cost-sensitive search.</b> Optuna (TPE) jointly selects LightGBM hyperparameters and the loss — log-loss, focal loss or asymmetric loss — with their own parameters.</li>
+  <li><b>No perfect-score fallback.</b> Funds with too little history are flagged as insufficient data, never given a clean score.</li>
+  <li><b>Temporal validation.</b> Rolling monthly backtest, six months ahead, against a ledger of real events.</li>
+</ul>
+
+<h3>Champion (Optuna) vs the previous method</h3>
+<p>The baseline is the earlier architecture: exhaustive grid search, stratified 5-fold, standard binary objective. KS2 measures how well predicted probabilities separate funds that had the event from those that did not.</p>
+<div class="chart" style="height:360px"><canvas id="ks2"></canvas></div>
+<p>The champion wins on six of eight risks, with the largest gains on the rare events — closure (+0.16), wind-down (+0.08) and critical redemption (+0.08) — exactly where the cost-sensitive losses were expected to help. The pooled KS2 is lower because the champion's calibrated probabilities concentrate funds in fewer bands, which led to the next step: <b>sub-bands sized by the volume inside each band</b> (3 to 5 levels), so a risk officer can still rank funds within a band.</p>
+
+<h2>Part 2 · Systemic contagion</h2>
+<p>The per-fund model says how risky a fund is. The contagion module asks a different question: <i>given a risk signal in this fund, what else does it contaminate, through which chain, and did it materialize?</i></p>
+<pre class="mermaid">
+flowchart TD
+  F1((Fund A&lt;br/&gt;vol ≥ 10%)) -->|same manager| F2((Fund B))
+  F1 -->|same admin| F3((Fund C))
+  F2 -->|economic group| F4((Fund D))
+  M[Manager] --- F1
+  M --- F2
+  AD[Administrator / custodian] --- F1
+  AD --- F3
+  style F1 fill:#f8d7da,stroke:#c0392b
+  style F2 fill:#fff3cd,stroke:#d4a017
+  style F3 fill:#fff3cd,stroke:#d4a017
+</pre>
+<h3>How it works</h3>
+<ul>
+  <li><b>Participation graph</b> per month: nodes are funds, managers, administrators and economic groups (resolved from the CNPJ root); edges carry participation share and multi-level class overlap.</li>
+  <li><b>Exposure matrix Λ</b> built from Gaussian/historical VaR (<span class="formula">VaR<sub>i</sub> = z<sub>α</sub>·σ<sub>i</sub>·PL<sub>i</sub></span>) and normalized per node (<span class="formula">Σ<sub>j</sub> Λ<sub>ij</sub> ≤ 1</span>) to avoid saturation.</li>
+  <li><b>Cross-risk lift</b>: <span class="formula">lift(X→N) = P(N | neighbour has X) / base rate(N)</span> — how much risk X in a neighbour raises risk N.</li>
+  <li><b>Pluggable propagators</b>: DebtRank, PageRank and a sparse <b>channel-directed trigger propagator</b> with a noisy-OR operator, plus a Lovász Local Lemma early-warning indicator.</li>
+  <li><b>Unsupervised layers</b>: revealed-risk gap (propagated − own), structural anomaly (Isolation Forest / LOF, size-normalized) and Louvain risk communities.</li>
+</ul>
+
+<h3>Risk escalation matrix</h3>
+<p>Average lift of the transmission matrix (row = source risk in a neighbour, column = target risk). Volatility ≥ 10% and active non-compliance are the main sinks; volatility self-reinforces (1.9×), and severe redemptions push neighbours toward high volatility (1.5×). Passive non-compliance is nearly inert.</p>
+<div id="lift" style="overflow-x:auto"></div>
+
+<h3>An honest negative result</h3>
+<p>First test: can propagated risk re-rank the <i>same</i> eight targets better than the fund's own probability? No — in a six-month rolling backtest the per-fund model wins on every risk, because it already uses manager and administrator features. We kept the validation harness and changed the question.</p>
+<div class="chart"><canvas id="bt"></canvas></div>
+
+<h3>The right framing: an isolated trigger</h3>
+<p>In production signals arrive one at a time. We seed a single fund with a single risk and measure what it induces in its neighbours, validating against real events in the following six months. For every real volatility ≥ 10% trigger:</p>
+<div class="chart"><canvas id="trig"></canvas></div>
+<p>The trigger anticipates <b>redemption and moderate-volatility events in sibling funds at 1.6–2.8× the base rate, with 1–3 months of lead time</b>, and correctly induces nothing on non-compliance and wind-down. Most of the contamination travels through the <b>same manager</b> (189 of 245 paths), then the same administrator. Each alert comes with the chain that produced it, so it can be explained.</p>
+
+<h3>Structural risk no label captures</h3>
+<p>The network also finds risks none of the eight targets models. One custodian hub, scored as <i>low</i> risk by the labels, administers funds for 161 managers — 73 of them have half or more of their book there. A single point of failure of that size is a too-connected-to-fail exposure that only shows up on the graph.</p>
+
+<h2>Engineering</h2>
+<ul>
+  <li>Python package with a CLI (<code>amraas contagion build-graph | propagate | evaluate | sweep</code>), central column schema and auditable configs embedded in every artefact.</li>
+  <li>104 tests on the contagion module alone, calibration and tier tests on the risk models, ruff-clean; GitLab CI with branch policy.</li>
+  <li>Databricks Asset Bundles, Spark, MLflow model registry on Unity Catalog; Risk Hub delivered as a Databricks App.</li>
+</ul>
+<div class="tags"><span>LightGBM</span><span>Optuna</span><span>Focal / asymmetric loss</span><span>WoE / IV</span><span>networkx</span><span>scipy.sparse</span><span>DebtRank</span><span>Louvain</span><span>Isolation Forest</span><span>Databricks</span><span>MLflow</span><span>Spark</span></div>
+<p><a href="../projects.html">← All projects</a></p>
+</main>
+
+<footer class="site-footer"><div class="wrap">© 2026 Mateus H. N. Lofrano</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+const css = getComputedStyle(document.documentElement);
+Chart.defaults.color = css.getPropertyValue('--muted').trim();
+Chart.defaults.borderColor = css.getPropertyValue('--line').trim();
+Chart.defaults.maintainAspectRatio = false;
+Chart.defaults.animation = false;
+const BLUE = '#2a7ae2', GREY = '#9aa0a6', ORANGE = '#e8833a';
+
+new Chart(document.getElementById('ks2'), { type: 'bar',
+  data: { labels: ['Active non-compl.','Passive non-compl.','Closure','Redemption ≥20%','Redemption ≥50%','Vol ≥10%','Vol ≥5%','Wind-down'],
+    datasets: [
+      { label: 'Champion (Optuna)', data: [.630,.516,.494,.425,.467,.665,.544,.462], backgroundColor: BLUE },
+      { label: 'Previous method', data: [.621,.553,.332,.447,.390,.634,.524,.377], backgroundColor: GREY }] },
+  options: { scales: { y: { min: 0, max: .7, title: { display: true, text: 'KS2' } } } } });
+
+new Chart(document.getElementById('bt'), { type: 'bar',
+  data: { labels: ['Active non-compl.','Passive non-compl.','Redemption ≥20%','Redemption ≥50%','Vol ≥5%','Vol ≥10%'],
+    datasets: [
+      { label: "Fund's own probability", data: [80.8,44.7,7.9,12.7,4.5,2.7], backgroundColor: GREY },
+      { label: 'Propagated (contagion)', data: [0,0,1.4,1.2,2.7,0.9], backgroundColor: BLUE }] },
+  options: { scales: { y: { type: 'logarithmic', min: .5, title: { display: true, text: 'lift@50 (log)' } } } } });
+
+new Chart(document.getElementById('trig'), { type: 'bar',
+  data: { labels: ['Redemption ≥50%','Redemption ≥20%','Vol ≥5%','Active non-compl.','Wind-down / passive'],
+    datasets: [
+      { label: 'Hit rate (%)', data: [18.2,20.0,9.9,0,0], backgroundColor: BLUE, yAxisID: 'y' },
+      { label: '× base rate', data: [2.8,1.6,2.2,0,0], backgroundColor: ORANGE, yAxisID: 'y1' }] },
+  options: { scales: { y: { position: 'left', title: { display: true, text: 'hit rate %' } },
+    y1: { position: 'right', grid: { drawOnChartArea: false }, title: { display: true, text: '× base' } } } } });
+
+// Lift heatmap as a table: rows = source risk, columns = target risk.
+const R = ['Active NC','Passive NC','Red ≥20','Red ≥50','Vol ≥5','Vol ≥10','Wind-down','Closure'];
+const L = [[1.3,1.2,1.0,1.0,1.1,1.1,1.1,1.0],[1.1,0.9,1.0,0.9,0.9,0.8,1.0,1.1],[1.2,1.2,1.0,1.0,1.0,1.5,1.0,1.0],[1.5,1.2,1.1,1.0,1.0,1.5,1.1,1.0],
+           [1.4,1.0,1.0,1.0,1.2,1.6,1.0,0.9],[1.2,1.0,0.9,1.0,1.3,1.9,1.1,0.9],[1.3,1.0,1.0,0.9,1.0,1.7,1.0,0.9],[1.1,0.9,0.9,0.9,1.1,1.2,1.0,1.1]];
+const cell = v => { const t = Math.max(-1, Math.min(1, (v - 1) / 0.9));
+  const bg = t >= 0 ? `rgba(192,57,43,${t})` : `rgba(42,122,226,${-t})`;
+  return `<td style="background:${bg};text-align:center;color:${Math.abs(t) > .55 ? '#fff' : 'inherit'}">${v.toFixed(1)}</td>`; };
+document.getElementById('lift').innerHTML = '<table><tr><th>source ↓ / target →</th>' + R.map(r => `<th>${r}</th>`).join('') + '</tr>' +
+  L.map((row, i) => `<tr><th>${R[i]}</th>${row.map(cell).join('')}</tr>`).join('') + '</table>';
+</script>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({ startOnLoad: true, theme: "neutral" });
+</script>
+</body>
+</html>

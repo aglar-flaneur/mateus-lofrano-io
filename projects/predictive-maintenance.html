@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Holistic predictive maintenance engine for a high-volume electronics assembly line: signal processing, multiclass boosting, 72h lead time.">
+<title>Holistic Predictive Maintenance | Mateus Lofrano</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="site-header"><div class="wrap">
+  <a class="site-title" href="../index.html">Mateus Lofrano's Log Book</a>
+  <nav class="site-nav"><a href="../index.html">Curriculum</a><a class="active" href="../projects.html">Projects</a></nav>
+</div></header>
+
+<main class="wrap">
+<h1>Holistic Predictive Maintenance Engine</h1>
+<div class="meta">Project "Lyon" · Global tech manufacturer (FAANG supply chain) · CESAR, 2025–2026 · Squad Lead</div>
+<blockquote>All final-client information is suppressed due to NDA. Cost figures were provided by the client's engineering-operations team.</blockquote>
+
+<div class="kpis">
+  <div><b>~72 h</b><span>alert lead time before failure</span></div>
+  <div><b>55% → 95%</b><span>detection precision (single-station vs holistic)</span></div>
+  <div><b>300 ms</b><span>p99 end-to-end streaming latency</span></div>
+  <div><b>$180k</b><span>quarterly cost, down from $490k reactive</span></div>
+</div>
+
+<h2>TL;DR</h2>
+<p>In a high-volume smartphone-casing line, the expensive failures are not a single worn spindle — they are <b>cascading failures</b>: a hidden drift at Station 1 passes a defect downstream until Station 4 jams. Per-machine health monitoring is blind to this. We built a line-wide engine that reads telemetry from every station, filters the noise, learns cross-station interactions with a multiclass gradient-boosting model, and dispatches the right team days ahead.</p>
+
+<div class="steps">
+
+<h2 class="step">The business problem</h2>
+<p>Each assembly step is a <i>Station</i>, mechanically locked to the next. Downtime was climbing while OEE dropped, and root-cause analysis showed that <b>~45% of production halts came from multi-variable cascading failures</b> (temperature, vibration, geometry) — not from isolated machine wear.</p>
+<figure><img src="../assets/pm/business_problematic.jpg" alt="Downtime vs OEE and root cause breakdown"><figcaption>Reactive downtime vs OEE, and root causes of production halts.</figcaption></figure>
+<div class="grid2">
+<div>
+<p class="meta"><b>Status quo</b> — every local monitor says "healthy" until the jam:</p>
+<pre class="mermaid">
+flowchart TD
+  S1["Station 1&lt;br/&gt;hidden drift"] -->|passes defect| S2["Station 2"]
+  S2 -->|misalignment amplifies| S3["Station 3"]
+  S3 -->|structure fails| S4["Station 4&lt;br/&gt;catastrophic jam"]
+  style S1 fill:#fff3cd,stroke:#d4a017
+  style S4 fill:#f8d7da,stroke:#c0392b
+</pre>
+</div>
+<div>
+<p class="meta"><b>Holistic engine</b> — the drift is caught at the source:</p>
+<pre class="mermaid">
+flowchart TD
+  S1["Station 1&lt;br/&gt;hidden drift"] -->|correlation detected| A["Predictive alert&lt;br/&gt;72 h lead time"]
+  A --> F["Recalibration&lt;br/&gt;dispatched"]
+  F --> S2["Stations 2–4&lt;br/&gt;healthy production"]
+  style S1 fill:#fff3cd,stroke:#d4a017
+  style A fill:#f8d7da,stroke:#c0392b
+  style S2 fill:#d4edda,stroke:#2e7d32
+</pre>
+</div>
+</div>
+
+<h2 class="step">Mapping the pipeline to factory functions</h2>
+<p>The engine does not just ping a dashboard: it routes each alert to the team that can act on it. Mechanical-phase issues go to reliability technicians; systematic structural drift goes to quality engineering, which can interdict a batch.</p>
+<pre class="mermaid">
+flowchart LR
+  subgraph Line[Production pipeline]
+    direction LR
+    R[Aluminum stock] --> M1[CNC milling] --> M2[Precision profiling] --> M3[Anodizing and polish] --> QC[Final assembly]
+  end
+  M1 -. telemetry .-> DO[Data operations center&lt;br/&gt;holistic inference]
+  M2 -. telemetry .-> DO
+  DO -->|anomaly class| MT[Reliability techs]
+  DO -->|drift trend| QE[Quality engineering]
+  MT -. targeted repair .-> M2
+  QE -. interdict batch .-> M3
+</pre>
+
+<h2 class="step">Taming the raw signal</h2>
+<p>CNC machines emit high-frequency noise from interpolation and cutting friction. We pull FOCAS streams — <b>spindle motor torque, axis following error, X/Y/Z vibration</b> — and run them through custom signal processing: Fourier transforms, envelope mapping, Kalman filtering and ECOD outlier scoring. After pre-processing, the incident window becomes clearly visible.</p>
+<figure><img src="../assets/pm/robust_filtering.jpg" alt="Raw vs filtered sensor data"><figcaption>Raw FOCAS data (top) vs the same window after robust pre-processing (bottom).</figcaption></figure>
+
+<h2 class="step">Why a single-station model fails</h2>
+<p>At minute 5 a cold, dense piece of material enters the CNC; the machine pulls high torque to cut it, and a single-station anomaly detector raises a <b>false positive</b>. At minute 14 the material is normal but torque spikes anyway because the spindle is failing. Cross-referencing the <b>upstream material temperature</b>, the holistic model tells the two apart and fires the "valid machine failure" class only for the second.</p>
+<figure><img src="../assets/pm/time_series_comparison.jpg" alt="Spindle torque vs upstream temperature with alarm comparison"></figure>
+<p>In torque × vibration space, heavy cuts and real failures overlap completely. Adding upstream temperature lets boosted trees make orthogonal conditional splits (<i>torque high AND upstream temp low → material-density load</i>) that cleanly separate them.</p>
+<figure><img src="../assets/pm/cross_station_correlation.jpg" alt="3D feature interaction space"><figcaption>Feature-interaction space: material loads vs true mechanism failures.</figcaption></figure>
+<figure><img src="../assets/pm/model_comparison.jpg" alt="Evolution of predictive power"><figcaption>Single-station anomaly (55% precision) → multi-station anomaly (88%) → multiclass boosting (95%, 93% root-cause adherence).</figcaption></figure>
+
+<h2 class="step">Architecture: streaming on AWS</h2>
+<pre class="mermaid">
+flowchart TD
+  subgraph Floor[Factory floor]
+    C1[CNC spindle / vib / temp]
+    C2[CNC XYZ accel]
+    Q[Geometric probes]
+  end
+  C1 & C2 & Q -->|IoT MQTT| K[Amazon MSK - Kafka]
+  K --> FL[Kinesis Data Analytics / Flink&lt;br/&gt;signal processing]
+  FL --> S3[(S3 data lake)]
+  S3 -->|batch training| SM[SageMaker&lt;br/&gt;multiclass boosting]
+  FL -->|live features| SM
+  SM -->|critical| SNS[SNS / PagerDuty]
+  SM --> QS[QuickSight dashboards]
+</pre>
+<p>Alert dispatch closes the loop with maintenance software: short-window critical risks open a work order automatically in the CMMS/SAP; long-window low risks go to the line manager's dashboard; technicians' resolution input flows back to the model.</p>
+<pre class="mermaid">
+flowchart TD
+  F[FOCAS logs] & W[Wireless IoT sensors] --> AI[Holistic multiclass engine&lt;br/&gt;24–72 h window]
+  AI --> R{Rules and risk evaluator}
+  R -->|low risk / long window| D[Line manager dashboard]
+  R -->|critical / short window| C[SAP / CMMS auto-ticket]
+  C --> T[Technician dispatched]
+  T -->|resolution feedback| AI
+</pre>
+<figure><img src="../assets/pm/system_latency.jpg" alt="Streaming latency per stage"><figcaption>Per-stage p50/p99 latency; total p99 end-to-end ≈ 300 ms.</figcaption></figure>
+
+<h2 class="step">Planning vs doing: the 72-hour window</h2>
+<p>The localized sensor crosses its threshold only hours before failure. The holistic model catches the inter-station anomaly roughly <b>3 days earlier</b> — enough to dispatch technicians <i>between</i> shifts instead of stopping the line during one.</p>
+<figure><img src="../assets/pm/planning_vs_doing.jpg" alt="Planning vs doing prediction chart"></figure>
+
+<h2 class="step">The final model: custom multiclass boosting</h2>
+<p>Instead of an off-the-shelf vendor module we built a heavily tuned XGBoost multiclass model with our own features — e.g. <b>acceleration envelope energy</b> and <b>cooling-fan temperature gradients</b>. Feature importance maps directly to root cause, so every alert is explainable.</p>
+<figure><img src="../assets/pm/xgboost_importance.jpg" alt="Feature importance"></figure>
+<div class="grid2">
+  <figure><img src="../assets/pm/xgboost_metrics.jpg" alt="Per-class precision and recall"><figcaption>Precision/recall per class (Healthy, Thermal Swap, Tool Wear, Geometric Jam).</figcaption></figure>
+  <figure><img src="../assets/pm/xgboost_confusion.jpg" alt="Confusion matrix"><figcaption>Confusion matrix on the hold-out set.</figcaption></figure>
+</div>
+
+<h2 class="step">Validation that matches the factory</h2>
+<p>Accuracy and F1 treat all errors alike; the factory doesn't. Two checks mattered more:</p>
+<p><b>Remaining Useful Life funnel.</b> The model plots RUL for the line, and its 95% interval narrows as the system approaches failure — tightest exactly when operations need it.</p>
+<figure><img src="../assets/pm/xgboost_rul.jpg" alt="RUL prediction funnel"></figure>
+<p><b>Asymmetric cost matrix.</b> A missed cascade costs ~$15,000; an unnecessary dispatch ~$1,500. Moving the alert threshold away from the default 0.5 to the cost-minimizing point cuts expected USD risk substantially.</p>
+<figure><img src="../assets/pm/xgboost_cost.jpg" alt="Cost vs alert threshold"></figure>
+
+<h2 class="step">Financial impact</h2>
+<p>Benchmarking reactive run-to-failure plus arbitrary scheduled maintenance against the planning model: quarterly maintenance and downtime cost fell from ~$490k to ~$180k, with cumulative savings above $300k within the year.</p>
+<figure><img src="../assets/pm/roi_dashboard.jpg" alt="ROI dashboard"></figure>
+</div>
+
+<h2>Stack</h2>
+<div class="tags"><span>Python</span><span>XGBoost</span><span>LSTM</span><span>Autoencoders</span><span>SPC</span><span>FFT / envelope / Kalman</span><span>ECOD</span><span>Amazon MSK</span><span>Flink</span><span>S3</span><span>SageMaker</span><span>SNS</span><span>QuickSight</span><span>SAP / CMMS</span></div>
+<p><a href="../projects.html">← All projects</a></p>
+</main>
+
+<footer class="site-footer"><div class="wrap">© 2026 Mateus H. N. Lofrano</div></footer>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({ startOnLoad: true, theme: "neutral" });
+</script>
+</body>
+</html>
